@@ -1,4 +1,4 @@
-import path from "node:path";
+import path from "path-browserify";
 
 import { ConversionError } from "../domain/errors";
 import type { ParsedPackageDocument, SpineDocument } from "../domain/types";
@@ -19,8 +19,8 @@ export function buildSpineIndex(packageDocument: ParsedPackageDocument): SpineDo
       idref: spineItem.idref,
       linear: spineItem.linear,
       manifestItem,
-      relativePath: normalizeEpubPath(path.posix.join(packageDocument.opfDirectory, manifestItem.href)),
-      absolutePath: normalizeEpubPath(path.posix.join(path.posix.dirname(packageDocument.opfPath), manifestItem.href)),
+      relativePath: normalizeEpubPath(path.join(packageDocument.opfDirectory, manifestItem.href)),
+      absolutePath: normalizeEpubPath(path.join(path.dirname(packageDocument.opfPath), manifestItem.href)),
     };
   });
 }

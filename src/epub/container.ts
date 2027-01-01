@@ -1,10 +1,8 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import { XMLParser } from "fast-xml-parser";
 
 import { ConversionError } from "../domain/errors";
 import type { ContainerDocument } from "../domain/types";
+import { readArchiveText, type EpubArchive } from "./archive";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -13,12 +11,10 @@ const parser = new XMLParser({
   trimValues: true,
 });
 
-export async function parseContainerDocument(workingDirectory: string): Promise<ContainerDocument> {
-  const containerPath = path.join(workingDirectory, "META-INF", "container.xml");
-
+export async function parseContainerDocument(archive: EpubArchive): Promise<ContainerDocument> {
   let containerXml: string;
   try {
-    containerXml = await readFile(containerPath, "utf8");
+    containerXml = await readArchiveText(archive, "META-INF/container.xml");
   } catch {
     throw ConversionError.fatal(
       "CONTAINER_XML_MISSING",

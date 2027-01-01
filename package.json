@@ -34,6 +34,10 @@
       "types": "./dist/index.d.ts",
       "require": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
     }
   },
   "files": [
@@ -59,13 +63,16 @@
     "commander": "^14.0.3",
     "extract-zip": "^2.0.1",
     "fast-xml-parser": "^5.5.11",
+    "fflate": "^0.8.4",
     "jsdom": "^26.1.0",
+    "path-browserify": "^1.0.1",
     "turndown": "^7.2.4",
     "turndown-plugin-gfm": "^1.0.2"
   },
   "devDependencies": {
     "@types/jsdom": "^28.0.1",
     "@types/node": "^20.19.39",
+    "@types/path-browserify": "^1.0.3",
     "@types/turndown": "^5.0.6",
     "typescript": "^5.5.3"
   }

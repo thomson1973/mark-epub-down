@@ -1,4 +1,4 @@
-import path from "node:path";
+import path from "path-browserify";
 
 export interface ResolvedEpubHref {
   kind: "internal" | "external";
@@ -10,7 +10,7 @@ export interface ResolvedEpubHref {
 
 export function normalizeEpubPath(value: string): string {
   const normalized = value.replace(/\\/g, "/");
-  return path.posix.normalize(normalized).replace(/^\.\//, "");
+  return path.normalize(normalized).replace(/^\.\//, "");
 }
 
 // EPUB hrefs are URLs, while archive entries are plain file names. Malformed
@@ -61,7 +61,7 @@ export function resolveEpubHref(baseDocumentPath: string, href: string): Resolve
 
   const { pathPart, fragment } = splitEpubHref(trimmedHref);
   const resourcePath = normalizeEpubPath(
-    path.posix.join(path.posix.dirname(normalizeEpubPath(baseDocumentPath)), decodeEpubHrefPath(pathPart)),
+    path.join(path.dirname(normalizeEpubPath(baseDocumentPath)), decodeEpubHrefPath(pathPart)),
   );
 
   return {

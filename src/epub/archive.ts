@@ -1,20 +1,15 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-
-import extract from "extract-zip";
-
-export async function createWorkingDirectory(): Promise<string> {
-  return mkdtemp(path.join(tmpdir(), "epub2md-"));
+// Access to EPUB contents, independent of where the archive lives. Paths are
+// relative to the archive root and use forward slashes.
+export interface EpubArchive {
+  read(resourcePath: string): Promise<Uint8Array>;
 }
 
-export async function extractArchive(inputPath: string, workingDirectory: string): Promise<void> {
-  await extract(inputPath, { dir: workingDirectory });
-}
+// Parses an XHTML source and throws when it is not well-formed.
+export type XhtmlParser = (source: string) => Document;
 
-export async function readArchiveFile(workingDirectory: string, resourcePath: string): Promise<Buffer> {
+export async function readArchiveFile(archive: EpubArchive, resourcePath: string): Promise<Uint8Array> {
   try {
-    return await readFile(path.join(workingDirectory, resourcePath));
+    return await archive.read(resourcePath);
   } catch (error) {
     // Some producers also store the percent-encoded form as the archive name.
     const encodedPath = encodeURI(resourcePath);
@@ -22,10 +17,10 @@ export async function readArchiveFile(workingDirectory: string, resourcePath: st
       throw error;
     }
 
-    return readFile(path.join(workingDirectory, encodedPath));
+    return archive.read(encodedPath);
   }
 }
 
-export async function cleanupWorkingDirectory(workingDirectory: string): Promise<void> {
-  await rm(workingDirectory, { recursive: true, force: true });
+export async function readArchiveText(archive: EpubArchive, resourcePath: string): Promise<string> {
+  return new TextDecoder().decode(await readArchiveFile(archive, resourcePath));
 }

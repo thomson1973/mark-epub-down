@@ -1,23 +1,22 @@
-import { JSDOM } from "jsdom";
-
 import { ConversionError } from "../domain/errors";
 import type { SpineDocument } from "../domain/types";
-import { readArchiveFile } from "./archive";
+import { readArchiveText, type EpubArchive, type XhtmlParser } from "./archive";
 
 export interface LoadedSpineDocument {
   spineDocument: SpineDocument;
-  dom: JSDOM;
+  document: Document;
 }
 
 export async function loadSpineDocuments(
-  workingDirectory: string,
+  archive: EpubArchive,
+  parseXhtml: XhtmlParser,
   spineDocuments: SpineDocument[],
 ): Promise<LoadedSpineDocument[]> {
   return Promise.all(
     spineDocuments.map(async (spineDocument) => {
       let source: string;
       try {
-        source = (await readArchiveFile(workingDirectory, spineDocument.relativePath)).toString("utf8");
+        source = await readArchiveText(archive, spineDocument.relativePath);
       } catch {
         throw ConversionError.fatal(
           "CONTENT_UNREADABLE",
@@ -28,9 +27,7 @@ export async function loadSpineDocuments(
       try {
         return {
           spineDocument,
-          dom: new JSDOM(source, {
-            contentType: "application/xhtml+xml",
-          }),
+          document: parseXhtml(source),
         };
       } catch {
         throw ConversionError.fatal(

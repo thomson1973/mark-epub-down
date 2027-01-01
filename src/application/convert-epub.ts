@@ -1,9 +1,11 @@
 import { access, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { convertEpubDocument } from "./convert-epub-document";
+import { convertArchive } from "./convert-archive";
 import { ConversionError } from "../domain/errors";
 import type { ExtractImagesMode, ExtractedAssetRecord, OutputLayout, WarningRecord } from "../domain/types";
+import { withExtractedArchive } from "../node/extracted-archive";
+import { parseXhtml } from "../node/parse-xhtml";
 import { deriveOutputPlan, ensureOutputPlanAvailable, type OutputPlan } from "../utils/path";
 
 export interface ConvertEpubOptions {
@@ -36,15 +38,13 @@ export async function convertEpub(options: ConvertEpubOptions): Promise<ConvertE
   await assertInputExists(inputPath);
   await ensureOutputPlanAvailable(outputPlan, options.overwrite === true);
 
-  const result = await convertEpubDocument({
-    inputPath,
-    extractImages,
-    assetLinkPrefix: outputPlan.assetLinkPrefix,
-  });
+  const result = await withExtractedArchive(inputPath, (archive) =>
+    convertArchive(archive, parseXhtml, { assetLinkPrefix: outputPlan.assetLinkPrefix }),
+  );
   await writeOutputSet(outputPlan, result.markdown, result.assets, options.overwrite === true);
 
   return {
-    inputPath: result.inputPath,
+    inputPath,
     outputPath: outputPlan.markdownOutputPath,
     assetOutputPath: outputPlan.assetDirectoryPath,
     warnings: result.warnings,

@@ -141,6 +141,22 @@ If the output path already exists, `convertEpub()` throws unless `overwrite: tru
 })();
 ```
 
+## Browser API
+
+`mark-epub-down/browser` runs the same conversion in a web page, without Node.js and without uploading the book. Use it with a bundler such as Vite. It must run on the main thread because it relies on `DOMParser`.
+
+```js
+import { convertEpubData } from "mark-epub-down/browser";
+
+const file = input.files[0];
+const { markdown, assets, warnings } = await convertEpubData(await file.arrayBuffer(), {
+  extractImages: true, // default: false
+  assetDirectory: "book.assets", // default: "assets"
+});
+```
+
+`markdown` is the converted text. Each entry in `assets` has a `path` relative to the Markdown file, a `mediaType`, and its `data` as a `Uint8Array`. Nothing is written to disk.
+
 ## Output Shape
 
 The generated Markdown follows this high-level structure:
@@ -196,6 +212,7 @@ In split layout, these image links use standard relative filesystem paths from t
 
 ## Limitations
 
+- EPUBs protected by DRM cannot be converted; they fail with `CONTENT_ENCRYPTED`
 - Fixed Layout EPUB (FXL) is out of scope for the v1 baseline
 - some internal links or TOC targets may degrade to plain text when they cannot be rewritten safely
 - complex tables may remain as HTML instead of being flattened into incorrect Markdown
