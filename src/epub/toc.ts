@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { XMLParser } from "fast-xml-parser";
@@ -7,6 +6,7 @@ import { JSDOM } from "jsdom";
 import type { ParsedPackageDocument, TocDocument, TocItem } from "../domain/types";
 import { WarningCollector } from "../domain/warnings";
 import { resolveEpubHref } from "../utils/epub-path";
+import { readArchiveFile } from "./archive";
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -25,8 +25,7 @@ export async function parseTocDocument(
     const navItem = packageDocument.manifestById.get(navItemId);
     if (navItem) {
       const navDocumentPath = path.posix.join(packageDocument.opfDirectory, navItem.href);
-      const navPath = path.join(workingDirectory, packageDocument.opfDirectory, navItem.href);
-      const navDocument = await parseNavDocument(navPath, navDocumentPath, warnings);
+      const navDocument = await parseNavDocument(workingDirectory, navDocumentPath, warnings);
       if (navDocument) {
         return navDocument;
       }
@@ -38,8 +37,7 @@ export async function parseTocDocument(
     const ncxItem = packageDocument.manifestById.get(ncxItemId);
     if (ncxItem) {
       const ncxDocumentPath = path.posix.join(packageDocument.opfDirectory, ncxItem.href);
-      const ncxPath = path.join(workingDirectory, packageDocument.opfDirectory, ncxItem.href);
-      const ncxDocument = await parseNcxDocument(ncxPath, ncxDocumentPath, warnings);
+      const ncxDocument = await parseNcxDocument(workingDirectory, ncxDocumentPath, warnings);
       if (ncxDocument) {
         return ncxDocument;
       }
@@ -55,13 +53,13 @@ export async function parseTocDocument(
 }
 
 async function parseNavDocument(
-  navPath: string,
+  workingDirectory: string,
   navDocumentPath: string,
   warnings: WarningCollector,
 ): Promise<TocDocument | null> {
   let navContent: string;
   try {
-    navContent = await readFile(navPath, "utf8");
+    navContent = (await readArchiveFile(workingDirectory, navDocumentPath)).toString("utf8");
   } catch {
     warnings.add("TOC_NAV_UNREADABLE", `nav TOC document could not be read; trying other TOC sources: ${navDocumentPath}`);
     return null;
@@ -103,9 +101,9 @@ function readNavList(list: Element, navDocumentPath: string): TocItem[] {
       continue;
     }
 
-    const link = child.querySelector(":scope > a");
-    const labelNode = link ?? child.querySelector(":scope > span");
-    const nestedList = child.querySelector(":scope > ol, :scope > ul");
+    const link = findOwnElement(child, "a");
+    const labelNode = link ?? findOwnElement(child, "span");
+    const nestedList = findOwnElement(child, "ol, ul");
 
     items.push({
       label: labelNode?.textContent?.trim() ?? "",
@@ -117,14 +115,23 @@ function readNavList(list: Element, navDocumentPath: string): TocItem[] {
   return items.filter((item) => item.label.length > 0);
 }
 
+// Skip matches that belong to nested entries, so an unlinked heading keeps its
+// own label. jsdom's `:scope > a` is not reliable here: it can match deeper
+// descendants.
+function findOwnElement(listItem: Element, selector: string): Element | undefined {
+  return Array.from(listItem.querySelectorAll(selector)).find(
+    (element) => element.parentElement?.closest("li") === listItem,
+  );
+}
+
 async function parseNcxDocument(
-  ncxPath: string,
+  workingDirectory: string,
   ncxDocumentPath: string,
   warnings: WarningCollector,
 ): Promise<TocDocument | null> {
   let ncxContent: string;
   try {
-    ncxContent = await readFile(ncxPath, "utf8");
+    ncxContent = (await readArchiveFile(workingDirectory, ncxDocumentPath)).toString("utf8");
   } catch {
     warnings.add("TOC_NCX_UNREADABLE", `NCX TOC document could not be read; trying other TOC sources: ${ncxDocumentPath}`);
     return null;

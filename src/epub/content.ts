@@ -1,10 +1,8 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import { JSDOM } from "jsdom";
 
 import { ConversionError } from "../domain/errors";
 import type { SpineDocument } from "../domain/types";
+import { readArchiveFile } from "./archive";
 
 export interface LoadedSpineDocument {
   spineDocument: SpineDocument;
@@ -17,11 +15,9 @@ export async function loadSpineDocuments(
 ): Promise<LoadedSpineDocument[]> {
   return Promise.all(
     spineDocuments.map(async (spineDocument) => {
-      const absolutePath = path.join(workingDirectory, spineDocument.relativePath);
-
       let source: string;
       try {
-        source = await readFile(absolutePath, "utf8");
+        source = (await readArchiveFile(workingDirectory, spineDocument.relativePath)).toString("utf8");
       } catch {
         throw ConversionError.fatal(
           "CONTENT_UNREADABLE",

@@ -10,6 +10,7 @@ import type {
   ParsedPackageDocument,
   SpineItemRef,
 } from "../domain/types";
+import { decodeEpubHrefPath } from "../utils/epub-path";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -121,7 +122,7 @@ function mapManifestItem(node: Record<string, string>): ManifestItem {
 
   return {
     id,
-    href,
+    href: decodeEpubHrefPath(href),
     mediaType,
     properties: node.properties ? node.properties.split(/\s+/).filter(Boolean) : [],
   };

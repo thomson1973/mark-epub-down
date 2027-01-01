@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { readArchiveFile } from "../epub/archive";
 import type { LoadedSpineDocument } from "../epub/content";
 import type { ExtractedAssetRecord, ManifestItem, ParsedPackageDocument } from "../domain/types";
 import { WarningCollector } from "../domain/warnings";
@@ -148,11 +148,9 @@ async function getOrCreateAssetRecord(
     return existing;
   }
 
-  const absoluteSourcePath = path.join(input.workingDirectory, sourceResourcePath);
-
   let data: Uint8Array;
   try {
-    data = await readFile(absoluteSourcePath);
+    data = await readArchiveFile(input.workingDirectory, sourceResourcePath);
   } catch {
     input.warnings.add("IMAGE_REFERENCE_SKIPPED", `image resource could not be read: ${sourceResourcePath}`);
     return undefined;
