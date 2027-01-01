@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -1532,5 +1533,54 @@ test("extracts images with percent-encoded names and emits usable Markdown links
   } finally {
     await fixture.cleanup();
     await output.cleanup();
+  }
+});
+
+test("does not read files outside the archive through image references", async () => {
+  const outsideDirectory = await mkdtemp(path.join(os.tmpdir(), "epub2md-outside-"));
+  const secretPath = path.join(outsideDirectory, "secret.png");
+  const linkPath = path.join(outsideDirectory, "link.png");
+  await writeFile(secretPath, "secret");
+  await symlink(secretPath, linkPath);
+
+  const traversal = `${"../".repeat(30)}${secretPath.slice(1)}`;
+  const fixture = await createEpubArchive({
+    mimetype: "application/epub+zip\n",
+    "META-INF/container.xml": buildContainerXml(),
+    "OEBPS/content.opf": buildOpfXml({
+      metadata: { title: "Untrusted Book" },
+      manifestItems: [
+        { id: "nav", href: "nav.xhtml", mediaType: "application/xhtml+xml", properties: "nav" },
+        { id: "chapter-1", href: "chapter-1.xhtml", mediaType: "application/xhtml+xml" },
+      ],
+      spineIds: ["chapter-1"],
+    }),
+    "OEBPS/nav.xhtml": buildNavXhtml(
+      '<nav epub:type="toc"><ol><li><a href="chapter-1.xhtml">One</a></li></ol></nav>',
+    ),
+    "OEBPS/chapter-1.xhtml": buildContentXhtml(
+      `<p>Body.<img src="${traversal}" alt="a"/><img src="../link.png" alt="b"/></p>`,
+    ),
+  });
+  execFileSync("zip", ["-Xy", fixture.epubPath, "link.png"], { cwd: outsideDirectory, stdio: "ignore" });
+  const output = await createOutputPath("untrusted.md");
+
+  try {
+    const result = await convertEpub({
+      inputPath: fixture.epubPath,
+      outputPath: output.outputPath,
+      extractImages: true,
+    });
+
+    assert.deepEqual(
+      result.warnings.map((warning) => warning.code),
+      ["IMAGE_REFERENCE_SKIPPED", "IMAGE_REFERENCE_SKIPPED"],
+    );
+    assert.doesNotMatch(await readFile(output.outputPath, "utf8"), /!\[/);
+    await assert.rejects(readFile(path.join(deriveAssetDirectory(output.outputPath), "link.png")));
+  } finally {
+    await fixture.cleanup();
+    await output.cleanup();
+    await rm(outsideDirectory, { recursive: true, force: true });
   }
 });

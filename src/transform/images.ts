@@ -1,13 +1,13 @@
-import path from "node:path";
+import path from "path-browserify";
 
-import { readArchiveFile } from "../epub/archive";
+import { readArchiveFile, type EpubArchive } from "../epub/archive";
 import type { LoadedSpineDocument } from "../epub/content";
 import type { ExtractedAssetRecord, ManifestItem, ParsedPackageDocument } from "../domain/types";
 import { WarningCollector } from "../domain/warnings";
 import { normalizeEpubPath, resolveEpubHref } from "../utils/epub-path";
 
 export interface ExtractImagesInput {
-  workingDirectory: string;
+  archive: EpubArchive;
   packageDocument: ParsedPackageDocument;
   loadedDocuments: LoadedSpineDocument[];
   assetLinkPrefix: string;
@@ -25,7 +25,7 @@ export async function extractAndRewriteImages(
 
   const manifestByResourcePath = new Map<string, ManifestItem>(
     input.packageDocument.manifestItems.map((item) => [
-      normalizeEpubPath(path.posix.join(input.packageDocument.opfDirectory, item.href)),
+      normalizeEpubPath(path.join(input.packageDocument.opfDirectory, item.href)),
       item,
     ]),
   );
@@ -33,7 +33,7 @@ export async function extractAndRewriteImages(
   const sourceByOutputPath = new Map<string, string>();
 
   for (const loadedDocument of input.loadedDocuments) {
-    const imageNodes = Array.from(loadedDocument.dom.window.document.getElementsByTagName("img"));
+    const imageNodes = Array.from(loadedDocument.document.getElementsByTagName("img"));
 
     for (const node of imageNodes) {
       const rawSource = node.getAttribute("src")?.trim();
@@ -78,7 +78,7 @@ export async function extractAndRewriteImages(
 
       node.setAttribute(
         "src",
-        normalizeEpubPath(path.posix.join(input.assetLinkPrefix, assetRecord.outputRelativePath)),
+        normalizeEpubPath(path.join(input.assetLinkPrefix, assetRecord.outputRelativePath)),
       );
     }
   }
@@ -88,7 +88,7 @@ export async function extractAndRewriteImages(
 
 function rewriteSvgImageElements(loadedDocuments: LoadedSpineDocument[]): void {
   for (const loadedDocument of loadedDocuments) {
-    const svgNodes = Array.from(loadedDocument.dom.window.document.getElementsByTagName("svg"));
+    const svgNodes = Array.from(loadedDocument.document.getElementsByTagName("svg"));
 
     for (const svgNode of svgNodes) {
       const replacementImages = Array.from(svgNode.getElementsByTagName("image"))
@@ -150,7 +150,7 @@ async function getOrCreateAssetRecord(
 
   let data: Uint8Array;
   try {
-    data = await readArchiveFile(input.workingDirectory, sourceResourcePath);
+    data = await readArchiveFile(input.archive, sourceResourcePath);
   } catch {
     input.warnings.add("IMAGE_REFERENCE_SKIPPED", `image resource could not be read: ${sourceResourcePath}`);
     return undefined;
@@ -171,9 +171,9 @@ async function getOrCreateAssetRecord(
 }
 
 function buildCandidateOutputPath(opfDirectory: string, sourceResourcePath: string): string {
-  const relativeToPackage = normalizeEpubPath(path.posix.relative(opfDirectory, sourceResourcePath));
+  const relativeToPackage = normalizeEpubPath(path.relative(`/${opfDirectory}`, `/${sourceResourcePath}`));
   const safeRelativePath = sanitizeRelativePath(relativeToPackage);
-  return safeRelativePath.length > 0 ? safeRelativePath : path.posix.basename(sourceResourcePath);
+  return safeRelativePath.length > 0 ? safeRelativePath : path.basename(sourceResourcePath);
 }
 
 function sanitizeRelativePath(value: string): string {
@@ -196,12 +196,12 @@ function dedupeOutputPath(
     return normalizedCandidate;
   }
 
-  const parsed = path.posix.parse(normalizedCandidate);
+  const parsed = path.parse(normalizedCandidate);
   let suffix = 2;
 
   while (true) {
     const nextCandidate = normalizeEpubPath(
-      path.posix.join(parsed.dir, `${parsed.name}-${suffix}${parsed.ext}`),
+      path.join(parsed.dir, `${parsed.name}-${suffix}${parsed.ext}`),
     );
     const conflictingSource = sourceByOutputPath.get(nextCandidate);
 

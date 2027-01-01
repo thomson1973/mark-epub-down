@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-export async function createEpubArchive(files) {
+export async function createEpubArchive(files, { flagUtf8Names = true } = {}) {
   const rootDir = await mkdtemp(path.join(os.tmpdir(), "epub2md-test-"));
 
   for (const [relativePath, content] of Object.entries(files)) {
@@ -25,7 +25,7 @@ export async function createEpubArchive(files) {
     execFileSync("zip", ["-Xr9D", epubPath, ...archiveEntries], { cwd: rootDir, stdio: "ignore" });
   }
 
-  await markEntryNamesAsUtf8(epubPath);
+  await setUtf8NameFlag(epubPath, flagUtf8Names);
 
   return {
     epubPath,
@@ -38,8 +38,8 @@ export async function createEpubArchive(files) {
 
 // EPUB archives store UTF-8 entry names, but some `zip` builds (macOS) omit the
 // flag that says so, which makes readers fall back to CP437.
-async function markEntryNamesAsUtf8(epubPath) {
-  const utf8Flag = 0x800;
+async function setUtf8NameFlag(epubPath, enabled) {
+  const applyFlag = (flags) => (enabled ? flags | 0x800 : flags & ~0x800);
   const archive = await readFile(epubPath);
   const endOfCentralDirectory = archive.lastIndexOf(Buffer.from("PK\x05\x06", "latin1"));
   const entryCount = archive.readUInt16LE(endOfCentralDirectory + 10);
@@ -47,8 +47,8 @@ async function markEntryNamesAsUtf8(epubPath) {
 
   for (let index = 0; index < entryCount; index += 1) {
     const localHeaderOffset = archive.readUInt32LE(offset + 42);
-    archive.writeUInt16LE(archive.readUInt16LE(offset + 8) | utf8Flag, offset + 8);
-    archive.writeUInt16LE(archive.readUInt16LE(localHeaderOffset + 6) | utf8Flag, localHeaderOffset + 6);
+    archive.writeUInt16LE(applyFlag(archive.readUInt16LE(offset + 8)), offset + 8);
+    archive.writeUInt16LE(applyFlag(archive.readUInt16LE(localHeaderOffset + 6)), localHeaderOffset + 6);
     offset += 46
       + archive.readUInt16LE(offset + 28)
       + archive.readUInt16LE(offset + 30)

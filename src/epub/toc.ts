@@ -1,12 +1,11 @@
-import path from "node:path";
 
 import { XMLParser } from "fast-xml-parser";
-import { JSDOM } from "jsdom";
+import path from "path-browserify";
 
 import type { ParsedPackageDocument, TocDocument, TocItem } from "../domain/types";
 import { WarningCollector } from "../domain/warnings";
 import { resolveEpubHref } from "../utils/epub-path";
-import { readArchiveFile } from "./archive";
+import { readArchiveText, type EpubArchive, type XhtmlParser } from "./archive";
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -16,7 +15,8 @@ const xmlParser = new XMLParser({
 });
 
 export async function parseTocDocument(
-  workingDirectory: string,
+  archive: EpubArchive,
+  parseXhtml: XhtmlParser,
   packageDocument: ParsedPackageDocument,
   warnings: WarningCollector,
 ): Promise<TocDocument> {
@@ -24,8 +24,8 @@ export async function parseTocDocument(
   if (navItemId) {
     const navItem = packageDocument.manifestById.get(navItemId);
     if (navItem) {
-      const navDocumentPath = path.posix.join(packageDocument.opfDirectory, navItem.href);
-      const navDocument = await parseNavDocument(workingDirectory, navDocumentPath, warnings);
+      const navDocumentPath = path.join(packageDocument.opfDirectory, navItem.href);
+      const navDocument = await parseNavDocument(archive, parseXhtml, navDocumentPath, warnings);
       if (navDocument) {
         return navDocument;
       }
@@ -36,8 +36,8 @@ export async function parseTocDocument(
   if (ncxItemId) {
     const ncxItem = packageDocument.manifestById.get(ncxItemId);
     if (ncxItem) {
-      const ncxDocumentPath = path.posix.join(packageDocument.opfDirectory, ncxItem.href);
-      const ncxDocument = await parseNcxDocument(workingDirectory, ncxDocumentPath, warnings);
+      const ncxDocumentPath = path.join(packageDocument.opfDirectory, ncxItem.href);
+      const ncxDocument = await parseNcxDocument(archive, ncxDocumentPath, warnings);
       if (ncxDocument) {
         return ncxDocument;
       }
@@ -53,29 +53,28 @@ export async function parseTocDocument(
 }
 
 async function parseNavDocument(
-  workingDirectory: string,
+  archive: EpubArchive,
+  parseXhtml: XhtmlParser,
   navDocumentPath: string,
   warnings: WarningCollector,
 ): Promise<TocDocument | null> {
   let navContent: string;
   try {
-    navContent = (await readArchiveFile(workingDirectory, navDocumentPath)).toString("utf8");
+    navContent = await readArchiveText(archive, navDocumentPath);
   } catch {
     warnings.add("TOC_NAV_UNREADABLE", `nav TOC document could not be read; trying other TOC sources: ${navDocumentPath}`);
     return null;
   }
 
-  let dom: JSDOM;
+  let document: Document;
   try {
-    dom = new JSDOM(navContent, {
-      contentType: "application/xhtml+xml",
-    });
+    document = parseXhtml(navContent);
   } catch {
     warnings.add("TOC_NAV_INVALID", `nav TOC document could not be parsed; trying other TOC sources: ${navDocumentPath}`);
     return null;
   }
 
-  const navNodes = Array.from(dom.window.document.querySelectorAll("nav")) as Element[];
+  const navNodes = Array.from(document.querySelectorAll("nav")) as Element[];
   const tocNode = navNodes.find((node) => {
     const type = node.getAttribute("epub:type") ?? node.getAttribute("type");
     return type === "toc";
@@ -125,13 +124,13 @@ function findOwnElement(listItem: Element, selector: string): Element | undefine
 }
 
 async function parseNcxDocument(
-  workingDirectory: string,
+  archive: EpubArchive,
   ncxDocumentPath: string,
   warnings: WarningCollector,
 ): Promise<TocDocument | null> {
   let ncxContent: string;
   try {
-    ncxContent = (await readArchiveFile(workingDirectory, ncxDocumentPath)).toString("utf8");
+    ncxContent = await readArchiveText(archive, ncxDocumentPath);
   } catch {
     warnings.add("TOC_NCX_UNREADABLE", `NCX TOC document could not be read; trying other TOC sources: ${ncxDocumentPath}`);
     return null;

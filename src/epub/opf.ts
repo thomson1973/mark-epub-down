@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import path from "path-browserify";
 
 import { XMLParser } from "fast-xml-parser";
 
@@ -11,6 +10,7 @@ import type {
   SpineItemRef,
 } from "../domain/types";
 import { decodeEpubHrefPath } from "../utils/epub-path";
+import { readArchiveText, type EpubArchive } from "./archive";
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -20,14 +20,12 @@ const parser = new XMLParser({
 });
 
 export async function parsePackageDocument(
-  workingDirectory: string,
+  archive: EpubArchive,
   opfRelativePath: string,
 ): Promise<ParsedPackageDocument> {
-  const opfPath = path.join(workingDirectory, opfRelativePath);
-
   let opfXml: string;
   try {
-    opfXml = await readFile(opfPath, "utf8");
+    opfXml = await readArchiveText(archive, opfRelativePath);
   } catch {
     throw ConversionError.fatal(
       "OPF_UNREADABLE",
