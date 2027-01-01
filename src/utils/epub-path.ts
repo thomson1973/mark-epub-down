@@ -13,6 +13,16 @@ export function normalizeEpubPath(value: string): string {
   return path.posix.normalize(normalized).replace(/^\.\//, "");
 }
 
+// EPUB hrefs are URLs, while archive entries are plain file names. Malformed
+// percent sequences are kept as written because they cannot be decoded.
+export function decodeEpubHrefPath(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function splitEpubHref(href: string): {
   pathPart: string;
   fragment?: string;
@@ -51,7 +61,7 @@ export function resolveEpubHref(baseDocumentPath: string, href: string): Resolve
 
   const { pathPart, fragment } = splitEpubHref(trimmedHref);
   const resourcePath = normalizeEpubPath(
-    path.posix.join(path.posix.dirname(normalizeEpubPath(baseDocumentPath)), pathPart),
+    path.posix.join(path.posix.dirname(normalizeEpubPath(baseDocumentPath)), decodeEpubHrefPath(pathPart)),
   );
 
   return {

@@ -1383,3 +1383,154 @@ test("overwrites both markdown and asset namespace together when image extractio
 function escapeForRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+test("keeps unlinked nav headings instead of borrowing a nested entry", async () => {
+  const fixture = await createEpubArchive({
+    mimetype: "application/epub+zip\n",
+    "META-INF/container.xml": buildContainerXml(),
+    "OEBPS/content.opf": buildOpfXml({
+      metadata: { title: "Grouped TOC" },
+      manifestItems: [
+        { id: "nav", href: "nav.xhtml", mediaType: "application/xhtml+xml", properties: "nav" },
+        { id: "chapter-1", href: "chapter-1.xhtml", mediaType: "application/xhtml+xml" },
+      ],
+      spineIds: ["chapter-1"],
+    }),
+    "OEBPS/nav.xhtml": buildNavXhtml(`<nav epub:type="toc">
+      <ol>
+        <li>
+          <span>Author Name</span>
+          <ol><li><a href="chapter-1.xhtml">Story Title</a></li></ol>
+        </li>
+        <li><p><a href="chapter-1.xhtml">Wrapped Link</a></p></li>
+      </ol>
+    </nav>`),
+    "OEBPS/chapter-1.xhtml": buildContentXhtml("<p>Body.</p>"),
+  });
+  const output = await createOutputPath("grouped.md");
+
+  try {
+    const result = await convertEpub({ inputPath: fixture.epubPath, outputPath: output.outputPath });
+    const markdown = await readFile(output.outputPath, "utf8");
+
+    assert.match(markdown, /^- Author Name\n {2}- \[Story Title\]\(#chapter-1-start\)\n- \[Wrapped Link\]\(#chapter-1-start\)$/m);
+    assert.deepEqual(result.warnings, []);
+  } finally {
+    await fixture.cleanup();
+    await output.cleanup();
+  }
+});
+
+for (const [label, encodedHref, archiveName] of [
+  ["spaces", "chapter%201.xhtml", "chapter 1.xhtml"],
+  ["non-ASCII characters", "%E7%AC%AC%E4%B8%80%E7%AB%A0.xhtml", "第一章.xhtml"],
+  ["a literal percent-encoded archive name", "chapter%201.xhtml", "chapter%201.xhtml"],
+  ["a malformed percent sequence", "100%.xhtml", "100%.xhtml"],
+]) {
+  test(`resolves manifest, TOC, and body hrefs with ${label}`, async () => {
+    const fixture = await createEpubArchive({
+      mimetype: "application/epub+zip\n",
+      "META-INF/container.xml": buildContainerXml(),
+      "OEBPS/content.opf": buildOpfXml({
+        metadata: { title: "Encoded Paths" },
+        manifestItems: [
+          { id: "nav", href: "nav%20doc.xhtml", mediaType: "application/xhtml+xml", properties: "nav" },
+          { id: "target", href: encodedHref, mediaType: "application/xhtml+xml" },
+          { id: "other", href: "other.xhtml", mediaType: "application/xhtml+xml" },
+        ],
+        spineIds: ["target", "other"],
+      }),
+      "OEBPS/nav doc.xhtml": buildNavXhtml(
+        `<nav epub:type="toc"><ol><li><a href="${encodedHref}">Target</a></li></ol></nav>`,
+      ),
+      [`OEBPS/${archiveName}`]: buildContentXhtml("<p>Target body.</p>"),
+      "OEBPS/other.xhtml": buildContentXhtml(`<p><a href="${encodedHref}">Go back</a></p>`),
+    });
+    const output = await createOutputPath("encoded.md");
+
+    try {
+      const result = await convertEpub({ inputPath: fixture.epubPath, outputPath: output.outputPath });
+      const markdown = await readFile(output.outputPath, "utf8");
+
+      assert.match(markdown, /- \[Target\]\(#target-start\)/);
+      assert.match(markdown, /Target body\./);
+      assert.match(markdown, /\[Go back\]\(#target-start\)/);
+      assert.deepEqual(result.warnings, []);
+    } finally {
+      await fixture.cleanup();
+      await output.cleanup();
+    }
+  });
+}
+
+test("reads an NCX document from a percent-encoded href", async () => {
+  const fixture = await createEpubArchive({
+    mimetype: "application/epub+zip\n",
+    "META-INF/container.xml": buildContainerXml(),
+    "OEBPS/content.opf": buildOpfXml({
+      metadata: { title: "Encoded NCX" },
+      manifestItems: [
+        { id: "ncx", href: "my%20toc.ncx", mediaType: "application/x-dtbncx+xml" },
+        { id: "chapter-1", href: "chapter-1.xhtml", mediaType: "application/xhtml+xml" },
+      ],
+      spineIds: ["chapter-1"],
+      spineTocId: "ncx",
+    }),
+    "OEBPS/my toc.ncx": `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>
+      <navPoint id="n1"><navLabel><text>One</text></navLabel><content src="chapter-1.xhtml"/></navPoint>
+    </navMap></ncx>`,
+    "OEBPS/chapter-1.xhtml": buildContentXhtml("<p>Body.</p>"),
+  });
+  const output = await createOutputPath("ncx.md");
+
+  try {
+    const result = await convertEpub({ inputPath: fixture.epubPath, outputPath: output.outputPath });
+    assert.match(await readFile(output.outputPath, "utf8"), /- \[One\]\(#chapter-1-start\)/);
+    assert.deepEqual(result.warnings, []);
+  } finally {
+    await fixture.cleanup();
+    await output.cleanup();
+  }
+});
+
+test("extracts images with percent-encoded names and emits usable Markdown links", async () => {
+  const image = createBinaryFixture("spaced");
+  const fixture = await createEpubArchive({
+    mimetype: "application/epub+zip\n",
+    "META-INF/container.xml": buildContainerXml(),
+    "OEBPS/content.opf": buildOpfXml({
+      metadata: { title: "Encoded Image" },
+      manifestItems: [
+        { id: "nav", href: "nav.xhtml", mediaType: "application/xhtml+xml", properties: "nav" },
+        { id: "chapter-1", href: "chapter-1.xhtml", mediaType: "application/xhtml+xml" },
+        { id: "image", href: "images/my%20photo%20(1).png", mediaType: "image/png" },
+      ],
+      spineIds: ["chapter-1"],
+    }),
+    "OEBPS/nav.xhtml": buildNavXhtml(
+      '<nav epub:type="toc"><ol><li><a href="chapter-1.xhtml">One</a></li></ol></nav>',
+    ),
+    "OEBPS/chapter-1.xhtml": buildContentXhtml('<p><img src="images/my%20photo%20(1).png" alt="Photo"/></p>'),
+    "OEBPS/images/my photo (1).png": image,
+  });
+  const output = await createOutputPath("images.md");
+
+  try {
+    const result = await convertEpub({
+      inputPath: fixture.epubPath,
+      outputPath: output.outputPath,
+      extractImages: true,
+    });
+    const markdown = await readFile(output.outputPath, "utf8");
+
+    assert.ok(markdown.includes("![Photo](<images.assets/images/my photo \\(1\\).png>)"), markdown);
+    assert.deepEqual(
+      await readFile(path.join(deriveAssetDirectory(output.outputPath), "images", "my photo (1).png")),
+      image,
+    );
+    assert.deepEqual(result.warnings, []);
+  } finally {
+    await fixture.cleanup();
+    await output.cleanup();
+  }
+});
